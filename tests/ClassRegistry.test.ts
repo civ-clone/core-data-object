@@ -193,6 +193,26 @@ describe('ClassRegistry aliases', (): void => {
     expect(registry.get('Religion')).to.equal(ReligionAdvance);
   });
 
+  it('should keep none of a class`s names when one of its aliases is refused', (): void => {
+    class Religion extends DataObject {}
+
+    class Renamed extends DataObject {
+      static readonly aliases = ['Faith', 'Religion'] as const;
+    }
+
+    const registry = new ClassRegistry();
+
+    registry.register(Religion);
+
+    expect(() => registry.register(Renamed)).to.throw(
+      DuplicateTypeError,
+      "'Religion'"
+    );
+    expect(registry.get('Renamed')).to.equal(null);
+    expect(registry.get('Faith')).to.equal(null);
+    expect(registry.get('Religion')).to.equal(Religion);
+  });
+
   it('should refuse one alias for two classes', (): void => {
     const registry = new ClassRegistry();
 

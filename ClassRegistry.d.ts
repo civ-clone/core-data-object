@@ -26,7 +26,7 @@ export type SaveableClass = {
    * load as it. The class's own, never an ancestor's: a subclass is another
    * type, which no old save named.
    */
-  aliases?: string[];
+  aliases?: readonly string[];
 };
 export declare class DuplicateTypeError extends Error {}
 export declare class MangledNameError extends Error {}
@@ -72,6 +72,8 @@ export declare class ClassRegistry {
    * short enough to be a minifier's.
    */
   alias(name: string, Class: SaveableClass): void;
+  /** Throws, naming `name`, if it can't be an alias of `Class`. */
+  private checkAlias;
   /**
    * Every class in a `ConstructorRegistry`-shaped registry.
    *
@@ -82,6 +84,7 @@ export declare class ClassRegistry {
   registerFrom(registry: { entries(): unknown[] }): void;
   /** The class a save's `name` is: its own name, or one it had (`alias`). */
   get(name: string): SaveableClass | null;
+  /** Whether a save's `name` loads: a class's own name or an alias. */
   has(name: string): boolean;
   /** The names saves made before a rename call classes by, each with its class's own name now. */
   aliases(): [string, string][];

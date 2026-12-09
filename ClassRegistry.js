@@ -65,10 +65,14 @@ class ClassRegistry {
                     'was renamed, so another class can’t take it: those saves would ' +
                     'load as the wrong type.');
             }
-            this._classes.set(name, Class);
-            (Object.prototype.hasOwnProperty.call(Class, 'aliases')
+            const aliases = Object.prototype.hasOwnProperty.call(Class, 'aliases')
                 ? (_a = Class.aliases) !== null && _a !== void 0 ? _a : []
-                : []).forEach((alias) => this.alias(alias, Class));
+                : [];
+            // Every alias is checked before anything is kept, so a refused class
+            // leaves none of its names behind.
+            aliases.forEach((alias) => this.checkAlias(alias, Class));
+            this._classes.set(name, Class);
+            aliases.forEach((alias) => this._aliases.set(alias, Class));
         });
     }
     /**
@@ -79,6 +83,11 @@ class ClassRegistry {
      * short enough to be a minifier's.
      */
     alias(name, Class) {
+        this.checkAlias(name, Class);
+        this._aliases.set(name, Class);
+    }
+    /** Throws, naming `name`, if it can't be an alias of `Class`. */
+    checkAlias(name, Class) {
         if (typeof name !== 'string' || name.length <= 1) {
             throw new MangledNameError(`Refusing '${name}' as an alias of ${(0, DataObject_1.typeNameOf)(Class)}: a name ` +
                 'this short is a minifier artefact, not one a save was written with.');
@@ -90,7 +99,6 @@ class ClassRegistry {
                 `${(0, DataObject_1.typeNameOf)((registered !== null && registered !== void 0 ? registered : aliased))} has it, so a save naming ` +
                 'it would be ambiguous.');
         }
-        this._aliases.set(name, Class);
     }
     /**
      * Every class in a `ConstructorRegistry`-shaped registry.
@@ -109,6 +117,7 @@ class ClassRegistry {
         var _a, _b;
         return (_b = (_a = this._classes.get(name)) !== null && _a !== void 0 ? _a : this._aliases.get(name)) !== null && _b !== void 0 ? _b : null;
     }
+    /** Whether a save's `name` loads: a class's own name or an alias. */
     has(name) {
         return this._classes.has(name) || this._aliases.has(name);
     }

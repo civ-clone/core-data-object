@@ -28,7 +28,7 @@ export type SaveableClass = {
    * load as it. The class's own, never an ancestor's: a subclass is another
    * type, which no old save named.
    */
-  aliases?: string[];
+  aliases?: readonly string[];
 };
 
 export class DuplicateTypeError extends Error {}
@@ -101,12 +101,16 @@ export class ClassRegistry {
         );
       }
 
-      this._classes.set(name, Class);
-
-      (Object.prototype.hasOwnProperty.call(Class, 'aliases')
+      const aliases = Object.prototype.hasOwnProperty.call(Class, 'aliases')
         ? Class.aliases ?? []
-        : []
-      ).forEach((alias) => this.alias(alias, Class));
+        : [];
+
+      // Every alias is checked before anything is kept, so a refused class
+      // leaves none of its names behind.
+      aliases.forEach((alias) => this.checkAlias(alias, Class));
+
+      this._classes.set(name, Class);
+      aliases.forEach((alias) => this._aliases.set(alias, Class));
     });
   }
 
@@ -118,6 +122,13 @@ export class ClassRegistry {
    * short enough to be a minifier's.
    */
   alias(name: string, Class: SaveableClass): void {
+    this.checkAlias(name, Class);
+
+    this._aliases.set(name, Class);
+  }
+
+  /** Throws, naming `name`, if it can't be an alias of `Class`. */
+  private checkAlias(name: string, Class: SaveableClass): void {
     if (typeof name !== 'string' || name.length <= 1) {
       throw new MangledNameError(
         `Refusing '${name}' as an alias of ${typeNameOf(Class)}: a name ` +
@@ -138,8 +149,6 @@ export class ClassRegistry {
           'it would be ambiguous.'
       );
     }
-
-    this._aliases.set(name, Class);
   }
 
   /**
@@ -164,6 +173,7 @@ export class ClassRegistry {
     return this._classes.get(name) ?? this._aliases.get(name) ?? null;
   }
 
+  /** Whether a save's `name` loads: a class's own name or an alias. */
   has(name: string): boolean {
     return this._classes.has(name) || this._aliases.has(name);
   }
