@@ -23,6 +23,12 @@ export type SaveableClass = {
   prototype: object;
   name: string;
   type?: string;
+  /**
+   * The names saves made before the class was renamed call it by, which still
+   * load as it. The class's own, never an ancestor's: a subclass is another
+   * type, which no old save named.
+   */
+  aliases?: string[];
 };
 
 export class DuplicateTypeError extends Error {}
@@ -39,6 +45,7 @@ export class MangledNameError extends Error {}
  */
 export class ClassRegistry {
   private _classes: Map<string, SaveableClass> = new Map();
+  private _aliases: Map<string, SaveableClass> = new Map();
 
   /**
    * Register one or more classes under `type` if declared, `name` otherwise.
@@ -84,8 +91,55 @@ export class ClassRegistry {
         );
       }
 
+      const aliased = this._aliases.get(name);
+
+      if (aliased && aliased !== Class) {
+        throw new DuplicateTypeError(
+          `'${name}' is what saves called ${typeNameOf(aliased)} before it ` +
+            'was renamed, so another class can’t take it: those saves would ' +
+            'load as the wrong type.'
+        );
+      }
+
       this._classes.set(name, Class);
+
+      (Object.prototype.hasOwnProperty.call(Class, 'aliases')
+        ? Class.aliases ?? []
+        : []
+      ).forEach((alias) => this.alias(alias, Class));
     });
+  }
+
+  /**
+   * Loads a save's `name` as `Class`: the name `Class` had before it was
+   * renamed (`ReligionAdvance` was `Religion`), so saves made before still
+   * load. Written saves use the class's own name. Refused, as a duplicate is,
+   * for a name another class has, or is already an alias of, and for a name
+   * short enough to be a minifier's.
+   */
+  alias(name: string, Class: SaveableClass): void {
+    if (typeof name !== 'string' || name.length <= 1) {
+      throw new MangledNameError(
+        `Refusing '${name}' as an alias of ${typeNameOf(Class)}: a name ` +
+          'this short is a minifier artefact, not one a save was written with.'
+      );
+    }
+
+    const registered = this._classes.get(name),
+      aliased = this._aliases.get(name);
+
+    if (
+      (registered && registered !== Class) ||
+      (aliased && aliased !== Class)
+    ) {
+      throw new DuplicateTypeError(
+        `'${name}' can’t be an alias of ${typeNameOf(Class)}: ` +
+          `${typeNameOf((registered ?? aliased)!)} has it, so a save naming ` +
+          'it would be ambiguous.'
+      );
+    }
+
+    this._aliases.set(name, Class);
   }
 
   /**
@@ -105,12 +159,20 @@ export class ClassRegistry {
     );
   }
 
+  /** The class a save's `name` is: its own name, or one it had (`alias`). */
   get(name: string): SaveableClass | null {
-    return this._classes.get(name) ?? null;
+    return this._classes.get(name) ?? this._aliases.get(name) ?? null;
   }
 
   has(name: string): boolean {
-    return this._classes.has(name);
+    return this._classes.has(name) || this._aliases.has(name);
+  }
+
+  /** The names saves made before a rename call classes by, each with its class's own name now. */
+  aliases(): [string, string][] {
+    return [...this._aliases]
+      .map(([alias, Class]): [string, string] => [alias, typeNameOf(Class)])
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   }
 
   names(): string[] {

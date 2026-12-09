@@ -120,6 +120,94 @@ describe('ClassRegistry', (): void => {
   });
 });
 
+describe('ClassRegistry aliases', (): void => {
+  class ReligionAdvance extends DataObject {
+    static readonly aliases = ['Religion'];
+  }
+
+  class Monotheism extends ReligionAdvance {}
+
+  it('should load a renamed class by the name it had', (): void => {
+    const registry = new ClassRegistry();
+
+    registry.register(ReligionAdvance);
+
+    expect(registry.get('Religion')).to.equal(ReligionAdvance);
+    expect(registry.get('ReligionAdvance')).to.equal(ReligionAdvance);
+    expect(registry.has('Religion')).to.equal(true);
+  });
+
+  it('should list only its own names as names, and the aliases apart', (): void => {
+    const registry = new ClassRegistry();
+
+    registry.register(ReligionAdvance);
+
+    expect(registry.names()).to.deep.equal(['ReligionAdvance']);
+    expect(registry.aliases()).to.deep.equal([['Religion', 'ReligionAdvance']]);
+  });
+
+  it('should not give a subclass its parent`s old names', (): void => {
+    const registry = new ClassRegistry();
+
+    registry.register(Monotheism);
+
+    expect(registry.get('Religion')).to.equal(null);
+  });
+
+  it('should take an alias given by hand', (): void => {
+    const registry = new ClassRegistry();
+
+    registry.register(Widget);
+    registry.alias('Gadget', Widget);
+
+    expect(registry.get('Gadget')).to.equal(Widget);
+  });
+
+  it('should accept the same alias for the same class twice', (): void => {
+    const registry = new ClassRegistry();
+
+    registry.register(ReligionAdvance, ReligionAdvance);
+    registry.alias('Religion', ReligionAdvance);
+
+    expect(registry.get('Religion')).to.equal(ReligionAdvance);
+  });
+
+  it('should refuse an alias another class has as its name', (): void => {
+    const registry = new ClassRegistry();
+
+    registry.register(Widget);
+
+    expect(() => registry.alias('Widget', ReligionAdvance)).to.throw(
+      DuplicateTypeError
+    );
+  });
+
+  it('should refuse a class whose name is another class`s alias', (): void => {
+    class Religion extends DataObject {}
+
+    const registry = new ClassRegistry();
+
+    registry.register(ReligionAdvance);
+
+    expect(() => registry.register(Religion)).to.throw(DuplicateTypeError);
+    expect(registry.get('Religion')).to.equal(ReligionAdvance);
+  });
+
+  it('should refuse one alias for two classes', (): void => {
+    const registry = new ClassRegistry();
+
+    registry.alias('Gadget', Widget);
+
+    expect(() => registry.alias('Gadget', Tagged)).to.throw(DuplicateTypeError);
+  });
+
+  it('should refuse an alias short enough to be a minifier artefact', (): void => {
+    const registry = new ClassRegistry();
+
+    expect(() => registry.alias('t', Widget)).to.throw(MangledNameError);
+  });
+});
+
 describe('id counters', (): void => {
   it('should report a counter per class', (): void => {
     new Widget();

@@ -20,6 +20,7 @@ exports.MangledNameError = MangledNameError;
 class ClassRegistry {
     constructor() {
         this._classes = new Map();
+        this._aliases = new Map();
     }
     /**
      * Register one or more classes under `type` if declared, `name` otherwise.
@@ -44,6 +45,7 @@ class ClassRegistry {
      */
     register(...classes) {
         classes.forEach((Class) => {
+            var _a;
             const name = (0, DataObject_1.typeNameOf)(Class);
             if (name.length <= 1) {
                 throw new MangledNameError(`Refusing to register a class as '${name}'. A name this short means ` +
@@ -57,8 +59,38 @@ class ClassRegistry {
                     'ambiguous, so hydration cannot be allowed to guess. Give one of ' +
                     'them an explicit `static type`.');
             }
+            const aliased = this._aliases.get(name);
+            if (aliased && aliased !== Class) {
+                throw new DuplicateTypeError(`'${name}' is what saves called ${(0, DataObject_1.typeNameOf)(aliased)} before it ` +
+                    'was renamed, so another class can’t take it: those saves would ' +
+                    'load as the wrong type.');
+            }
             this._classes.set(name, Class);
+            (Object.prototype.hasOwnProperty.call(Class, 'aliases')
+                ? (_a = Class.aliases) !== null && _a !== void 0 ? _a : []
+                : []).forEach((alias) => this.alias(alias, Class));
         });
+    }
+    /**
+     * Loads a save's `name` as `Class`: the name `Class` had before it was
+     * renamed (`ReligionAdvance` was `Religion`), so saves made before still
+     * load. Written saves use the class's own name. Refused, as a duplicate is,
+     * for a name another class has, or is already an alias of, and for a name
+     * short enough to be a minifier's.
+     */
+    alias(name, Class) {
+        if (typeof name !== 'string' || name.length <= 1) {
+            throw new MangledNameError(`Refusing '${name}' as an alias of ${(0, DataObject_1.typeNameOf)(Class)}: a name ` +
+                'this short is a minifier artefact, not one a save was written with.');
+        }
+        const registered = this._classes.get(name), aliased = this._aliases.get(name);
+        if ((registered && registered !== Class) ||
+            (aliased && aliased !== Class)) {
+            throw new DuplicateTypeError(`'${name}' can’t be an alias of ${(0, DataObject_1.typeNameOf)(Class)}: ` +
+                `${(0, DataObject_1.typeNameOf)((registered !== null && registered !== void 0 ? registered : aliased))} has it, so a save naming ` +
+                'it would be ambiguous.');
+        }
+        this._aliases.set(name, Class);
     }
     /**
      * Every class in a `ConstructorRegistry`-shaped registry.
@@ -72,12 +104,19 @@ class ClassRegistry {
             .entries()
             .filter((entry) => typeof entry === 'function'));
     }
+    /** The class a save's `name` is: its own name, or one it had (`alias`). */
     get(name) {
-        var _a;
-        return (_a = this._classes.get(name)) !== null && _a !== void 0 ? _a : null;
+        var _a, _b;
+        return (_b = (_a = this._classes.get(name)) !== null && _a !== void 0 ? _a : this._aliases.get(name)) !== null && _b !== void 0 ? _b : null;
     }
     has(name) {
-        return this._classes.has(name);
+        return this._classes.has(name) || this._aliases.has(name);
+    }
+    /** The names saves made before a rename call classes by, each with its class's own name now. */
+    aliases() {
+        return [...this._aliases]
+            .map(([alias, Class]) => [alias, (0, DataObject_1.typeNameOf)(Class)])
+            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     }
     names() {
         return [...this._classes.keys()].sort();

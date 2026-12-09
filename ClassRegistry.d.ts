@@ -21,6 +21,12 @@ export type SaveableClass = {
   prototype: object;
   name: string;
   type?: string;
+  /**
+   * The names saves made before the class was renamed call it by, which still
+   * load as it. The class's own, never an ancestor's: a subclass is another
+   * type, which no old save named.
+   */
+  aliases?: string[];
 };
 export declare class DuplicateTypeError extends Error {}
 export declare class MangledNameError extends Error {}
@@ -35,6 +41,7 @@ export declare class MangledNameError extends Error {}
  */
 export declare class ClassRegistry {
   private _classes;
+  private _aliases;
   /**
    * Register one or more classes under `type` if declared, `name` otherwise.
    *
@@ -58,6 +65,14 @@ export declare class ClassRegistry {
    */
   register(...classes: SaveableClass[]): void;
   /**
+   * Loads a save's `name` as `Class`: the name `Class` had before it was
+   * renamed (`ReligionAdvance` was `Religion`), so saves made before still
+   * load. Written saves use the class's own name. Refused, as a duplicate is,
+   * for a name another class has, or is already an alias of, and for a name
+   * short enough to be a minifier's.
+   */
+  alias(name: string, Class: SaveableClass): void;
+  /**
    * Every class in a `ConstructorRegistry`-shaped registry.
    *
    * Structural rather than an import of `ConstructorRegistry`, so this stays
@@ -65,8 +80,11 @@ export declare class ClassRegistry {
    * not grow a dependency for one method signature.
    */
   registerFrom(registry: { entries(): unknown[] }): void;
+  /** The class a save's `name` is: its own name, or one it had (`alias`). */
   get(name: string): SaveableClass | null;
   has(name: string): boolean;
+  /** The names saves made before a rename call classes by, each with its class's own name now. */
+  aliases(): [string, string][];
   names(): string[];
   get length(): number;
 }
